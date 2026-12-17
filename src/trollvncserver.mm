@@ -3998,6 +3998,9 @@ static void installSignalHandlers(void) {
 
 static void installTerminationHandlers(void) {
     atexit_b(^(void) {
+        // HK6: if the process ever leaves via exit(), leave a marker in the stderr log
+        // (hk5's signal handler printed nothing => death was not a crash signal).
+        write(2, "HK6 EXIT\n", 9);
 #if !TARGET_OS_SIMULATOR
         if (gRestoreAssist) {
             gRestoreAssist = NO;
