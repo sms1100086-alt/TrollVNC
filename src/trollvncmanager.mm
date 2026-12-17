@@ -259,6 +259,23 @@ int main(int argc, const char *argv[]) {
         [gWatchDog setStandardOutputPath:stdoutPath];
         [gWatchDog setStandardErrorPath:stderrPath];
 
+        // HK4: cap the stderr/stdout log so it cannot grow without bound (was 45MB on device,
+        // no UI option to clear it). The child writes with O_APPEND, so truncate() to 0 is
+        // safe: the next write lands at offset 0. Checked every 30s, cap = 2MB.
+        static const unsigned long long kTvLogCapBytes = 2ULL * 1024 * 1024;
+        NSTimer *tvLogTrimTimer = [NSTimer timerWithTimeInterval:30.0 repeats:YES block:^(NSTimer *timer) {
+            (void)timer;
+            NSArray<NSString *> *paths = @[ stdoutPath, stderrPath ];
+            for (NSString *p in paths) {
+                struct stat lst;
+                if (stat([p fileSystemRepresentation], &lst) == 0 &&
+                    (unsigned long long)lst.st_size > kTvLogCapBytes) {
+                    truncate([p fileSystemRepresentation], 0);
+                }
+            }
+        }];
+        [[NSRunLoop currentRunLoop] addTimer:tvLogTrimTimer forMode:NSDefaultRunLoopMode];
+
         BOOL isOwnedByRoot = NO;
         struct stat sb;
         if (stat([executablePath fileSystemRepresentation], &sb) == 0) {
