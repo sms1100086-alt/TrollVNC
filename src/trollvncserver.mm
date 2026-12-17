@@ -3624,6 +3624,14 @@ static void setupRfbScreen(int argc, const char *argv[]) {
         exit(EXIT_FAILURE);
     }
 
+    // HK3: allow multiple clients to coexist. libvncserver's default (alwaysShared=FALSE)
+    // kicks existing clients when a new client connects with ClientInit.shared == 0.
+    // Both UltraVNC viewer and SyncEngine links send shared=1, but keep this forced so no
+    // client can ever close another client's connection again.
+    gScreen->alwaysShared = TRUE;
+    gScreen->neverShared = FALSE;
+    gScreen->dontDisconnect = TRUE;
+
     // BGRA (little-endian) layout
     gScreen->paddedWidthInBytes = gWidth * gBytesPerPixel;
     gScreen->serverFormat.redShift = bitsPerSample * 2;   // 16
