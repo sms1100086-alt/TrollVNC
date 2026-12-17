@@ -3166,8 +3166,23 @@ static void clientGoneHook(rfbClientPtr cl) {
     }
 }
 
+// HK4: libvncserver 0.9.15 sets cl->newFBSizePending = TRUE on EVERY non-incremental
+// FramebufferUpdateRequest when the client enabled ExtDesktopSize. UltraVNC answers an
+// ExtDesktopSize message with another non-incremental request -> infinite ping-pong
+// ("Sending rfbEncodingExtDesktopSize for size (WxH)" hundreds/sec in the device log).
+// This hook is called right before that block, so clearing useExtDesktopSize here kills
+// the storm. Size changes still reach the client through the NewFBSize path.
+static void tvFbUpdateRequestHook(rfbClientPtr cl, rfbFramebufferUpdateRequestMsg *fur) {
+    (void)fur;
+    if (cl->useExtDesktopSize) {
+        cl->useExtDesktopSize = FALSE;
+        TVLog(@"HK4: ExtDesktopSize disabled for client (newFBSizePending storm fix)");
+    }
+}
+
 static enum rfbNewClientAction newClientHook(rfbClientPtr cl) {
     cl->clientGoneHook = clientGoneHook;
+    cl->clientFramebufferUpdateRequestHook = tvFbUpdateRequestHook;
     if (!cl->viewOnly && gViewOnly)
         cl->viewOnly = TRUE;
 
