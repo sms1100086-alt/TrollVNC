@@ -41,6 +41,7 @@
 #import <sys/sysctl.h>
 #import <time.h>
 #import <unistd.h>
+#import <execinfo.h>
 #import <vector>
 
 #import "BulletinManager.h"
@@ -3951,12 +3952,48 @@ static void handleSignal(int signum) {
     CFRunLoopStop(CFRunLoopGetMain());
 }
 
+static void tvFatalSignalHandler(int sig) {
+    // HK5: log a marker + backtrace to stderr (the /tmp/trollvnc-stderr.log file) before dying,
+    // so the next crash shows its signal and stack instead of just stopping mid-log.
+    char buf[64];
+    int n = snprintf(buf, sizeof(buf), "\nHK5 FATAL SIGNAL %d\n", sig);
+    if (n > 0)
+        write(2, buf, (size_t)n);
+    void *bt[64];
+    int frames = backtrace(bt, 64);
+    if (frames > 0)
+        backtrace_symbols_fd(bt, frames, 2);
+    _exit(128 + sig);
+}
+
+static void tvInstallFatalSignalHandlers(void) {
+    static char sAltStackMem[64 * 1024];
+    stack_t ss;
+    memset(&ss, 0, sizeof(ss));
+    ss.ss_sp = sAltStackMem;
+    ss.ss_size = sizeof(sAltStackMem);
+    sigaltstack(&ss, NULL);
+
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = tvFatalSignalHandler;
+    sa.sa_flags = SA_ONSTACK | SA_RESETHAND;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGSEGV, &sa, NULL);
+    sigaction(SIGBUS, &sa, NULL);
+    sigaction(SIGABRT, &sa, NULL);
+    sigaction(SIGILL, &sa, NULL);
+    sigaction(SIGFPE, &sa, NULL);
+    sigaction(SIGTRAP, &sa, NULL);
+}
+
 static void installSignalHandlers(void) {
     struct sigaction sa;
     memset(&sa, 0, sizeof(sa));
     sa.sa_handler = handleSignal;
     sigaction(SIGINT, &sa, NULL);
     sigaction(SIGTERM, &sa, NULL);
+    tvInstallFatalSignalHandlers();
 }
 
 static void installTerminationHandlers(void) {
